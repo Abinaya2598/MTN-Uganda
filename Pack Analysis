@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MTN Proggie — Pack & Channel Analysis</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:Arial,sans-serif;background:#f4f4f0;color:#1a1a1a;min-height:100vh;}
+ 
+  .topbar{background:#fff;border-bottom:1px solid #e8e8e4;padding:14px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:100;}
+  .mtn-badge{background:#FFCB00;border-radius:6px;padding:5px 14px;font-size:13px;font-weight:700;color:#1a1200;}
+  .proggie-badge{background:#f4f4f0;border:1px solid #ddd;border-radius:6px;padding:5px 14px;font-size:13px;font-weight:600;color:#333;}
+  .bar-title{font-size:16px;font-weight:700;color:#1a1a1a;}
+  .bar-sub{font-size:11px;color:#999;}
+  .last-updated{font-size:11px;color:#1D9E75;font-weight:600;margin-left:auto;}
+ 
+  .page{max-width:1020px;margin:0 auto;padding:24px;}
+ 
+  .upload-zone{border:2px dashed #FFCB00;border-radius:12px;padding:24px;text-align:center;background:#fffdf0;cursor:pointer;transition:all 0.2s;margin-bottom:24px;}
+  .upload-zone.drag-over{background:#fff8d0;border-color:#e0aa00;}
+  .upload-zone.has-file{border-color:#1D9E75;background:#f0faf6;}
+  .upload-zone input[type="file"]{display:none;}
+  .upload-icon{font-size:28px;margin-bottom:6px;}
+  .upload-title{font-size:14px;font-weight:600;color:#333;margin-bottom:3px;}
+  .upload-sub{font-size:11px;color:#888;}
+  .file-name{font-size:12px;color:#1D9E75;font-weight:600;margin-top:6px;}
+ 
+  .section-label{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#aaa;margin:24px 0 12px;}
+ 
+  .kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:8px;}
+  .kpi{background:#fff;border-radius:10px;padding:14px 16px;border:1px solid #e8e8e4;}
+  .kpi-label{font-size:11px;color:#888;margin-bottom:5px;text-transform:uppercase;letter-spacing:0.4px;}
+  .kpi-value{font-size:20px;font-weight:700;color:#1a1a1a;}
+  .kpi-delta{font-size:11px;margin-top:4px;font-weight:500;}
+  .up{color:#1D9E75;} .down{color:#D85A30;} .note{color:#888;}
+ 
+  .charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  .chart-card{background:#fff;border-radius:12px;padding:18px;border:1px solid #e8e8e4;}
+  .chart-full{grid-column:1/-1;}
+  .chart-title{font-size:13px;font-weight:600;color:#1a1a1a;margin-bottom:2px;}
+  .chart-sub{font-size:11px;color:#888;margin-bottom:12px;}
+  .legend-row{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px;}
+  .legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#666;}
+  .legend-dot{width:10px;height:10px;border-radius:2px;flex-shrink:0;}
+ 
+  .insight-box{background:#fffdf0;border:1px solid #FFCB00;border-radius:10px;padding:16px 18px;margin-bottom:16px;}
+  .insight-title{font-size:12px;font-weight:700;color:#b38600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;}
+  .insight-list{list-style:none;display:flex;flex-direction:column;gap:6px;}
+  .insight-list li{font-size:13px;color:#444;padding-left:14px;position:relative;}
+  .insight-list li::before{content:'→';position:absolute;left:0;color:#FFCB00;font-weight:700;}
+ 
+  .winner-badge{display:inline-block;background:#1D9E75;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;margin-left:6px;}
+ 
+  .filter-bar{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap;}
+  .filter-bar label{font-size:12px;color:#666;font-weight:500;}
+  .filter-bar select{font-size:12px;border:1px solid #ddd;border-radius:6px;padding:5px 10px;background:#fff;color:#333;cursor:pointer;}
+ 
+  .empty-state{text-align:center;padding:60px 24px;color:#bbb;}
+  .empty-state .big{font-size:44px;margin-bottom:12px;}
+  .empty-state p{font-size:14px;}
+ 
+  .footer{margin-top:28px;text-align:center;font-size:11px;color:#bbb;padding-bottom:24px;}
+ 
+  @media(max-width:640px){
+    .kpi-grid{grid-template-columns:1fr 1fr;}
+    .charts-grid{grid-template-columns:1fr;}
+    .chart-full{grid-column:1;}
+  }
+</style>
+</head>
+<body>
+ 
+<div class="topbar">
+  <span class="mtn-badge">MTN Uganda</span>
+  <span class="proggie-badge">MTN Proggie</span>
+  <div>
+    <div class="bar-title">Pack & Channel Activation Analysis</div>
+    <div class="bar-sub">Which pack and payment method drives the most activations</div>
+  </div>
+  <div class="last-updated" id="lastUpdated" style="display:none"></div>
+</div>
+ 
+<div class="page">
+ 
+  <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+    <input type="file" id="fileInput" accept=".xls,.xlsx" onchange="handleFile(this.files[0])">
+    <div class="upload-icon">📂</div>
+    <div class="upload-title">Drop your MTN Proggie packs report here</div>
+    <div class="upload-sub">Supports .xls / .xlsx — needs DreamTravel_Details and DreamTravel_Revenue sheets</div>
+    <div class="file-name" id="fileName"></div>
+  </div>
+ 
+  <div id="dashboard" style="display:none">
+ 
+    <div class="filter-bar">
+      <label>Period:</label>
+      <select id="rangeFilter" onchange="applyFilter()">
+        <option value="all">All time</option>
+        <option value="3">Last 3 months</option>
+        <option value="6">Last 6 months</option>
+        <option value="12">Last 12 months</option>
+      </select>
+      <span id="rangeInfo" style="font-size:11px;color:#aaa;margin-left:auto;"></span>
+    </div>
+ 
+    <!-- Insights -->
+    <div class="insight-box" id="insightBox">
+      <div class="insight-title">Key Findings</div>
+      <ul class="insight-list" id="insightList"></ul>
+    </div>
+ 
+    <!-- KPIs -->
+    <div class="section-label">Activation Summary</div>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Total Activations</div>
+        <div class="kpi-value" id="kpiTotal">—</div>
+        <div class="kpi-delta note" id="kpiTotalSub"></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Airtime Pack Activations</div>
+        <div class="kpi-value" id="kpiAirtime">—</div>
+        <div class="kpi-delta up" id="kpiAirtimePct"></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">MoMo Pack Activations</div>
+        <div class="kpi-value" id="kpiMomo">—</div>
+        <div class="kpi-delta note" id="kpiMomoPct"></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Top Channel</div>
+        <div class="kpi-value" id="kpiChannel">—</div>
+        <div class="kpi-delta note" id="kpiChannelSub"></div>
+      </div>
+    </div>
+ 
+    <div class="section-label">Base by Pack Type</div>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Avg Airtime Base</div>
+        <div class="kpi-value" id="kpiAirtimeBase">—</div>
+        <div class="kpi-delta up" id="kpiAirtimeBaseSub"></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Avg MoMo Auto Base</div>
+        <div class="kpi-value" id="kpiMomoBase">—</div>
+        <div class="kpi-delta note" id="kpiMomoBaseSub"></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Avg MoMo Non-Auto Base</div>
+        <div class="kpi-value" id="kpiMomoNonBase">—</div>
+        <div class="kpi-delta note" id="kpiMomoNonBaseSub"></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Daily Pack Base</div>
+        <div class="kpi-value" id="kpiDailyBase">—</div>
+        <div class="kpi-delta note" id="kpiDailyBaseSub"></div>
+      </div>
+    </div>
+ 
+    <!-- Charts -->
+    <div class="section-label">Charts</div>
+    <div class="charts-grid">
+ 
+      <div class="chart-card">
+        <div class="chart-title">Activations — Airtime vs MoMo</div>
+        <div class="chart-sub">Monthly activations by payment method</div>
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-dot" style="background:#FFCB00"></span>Airtime</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#378ADD"></span>MoMo (Auto)</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#85B7EB"></span>MoMo (Non-Auto)</span>
+        </div>
+        <div style="position:relative;width:100%;height:220px;"><canvas id="packActChart"></canvas></div>
+      </div>
+ 
+      <div class="chart-card">
+        <div class="chart-title">Pack Type Split (Total Activations)</div>
+        <div class="chart-sub">Overall share of each pack/payment method</div>
+        <div style="position:relative;width:100%;height:220px;"><canvas id="packPieChart"></canvas></div>
+      </div>
+ 
+      <div class="chart-card chart-full">
+        <div class="chart-title">Airtime Base vs MoMo Base — Monthly Average</div>
+        <div class="chart-sub">Subscriber base held by each pack type</div>
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-dot" style="background:#FFCB00"></span>Airtime Base</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#378ADD"></span>MoMo Auto Base</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#85B7EB"></span>MoMo Non-Auto Base</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#1D9E75"></span>Daily Base</span>
+        </div>
+        <div style="position:relative;width:100%;height:230px;"><canvas id="baseChart"></canvas></div>
+      </div>
+ 
+      <div class="chart-card">
+        <div class="chart-title">Activation Channel Breakdown</div>
+        <div class="chart-sub">WAP vs APP vs CCI monthly activations</div>
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-dot" style="background:#1D9E75"></span>WAP</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#FFCB00"></span>APP</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#378ADD"></span>CCI</span>
+        </div>
+        <div style="position:relative;width:100%;height:220px;"><canvas id="channelChart"></canvas></div>
+      </div>
+ 
+      <div class="chart-card">
+        <div class="chart-title">Churn by Month</div>
+        <div class="chart-sub">Total churn trend over the period</div>
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-dot" style="background:#D85A30"></span>Total Churn</span>
+        </div>
+        <div style="position:relative;width:100%;height:220px;"><canvas id="churnChart"></canvas></div>
+      </div>
+ 
+      <div class="chart-card chart-full">
+        <div class="chart-title">Airtime Pack Activations — Monthly Trend</div>
+        <div class="chart-sub">Since Airtime dominates — detailed monthly view</div>
+        <div class="legend-row">
+          <span class="legend-item"><span class="legend-dot" style="background:#FFCB00"></span>Airtime Activations</span>
+        </div>
+        <div style="position:relative;width:100%;height:220px;"><canvas id="airtimeTrendChart"></canvas></div>
+      </div>
+ 
+    </div>
+  </div>
+ 
+  <div class="empty-state" id="emptyState">
+    <div class="big">📦</div>
+    <p>Upload your MTN Proggie packs file to see which pack gets the most activations.</p>
+  </div>
+ 
+  <div class="footer">MTN Proggie &nbsp;·&nbsp; MTN Uganda &nbsp;·&nbsp; Pack & Channel Analysis Dashboard</div>
+</div>
+ 
+<script>
+let allData = [];
+let charts = {};
+ 
+const zone = document.getElementById('uploadZone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag-over'); const f = e.dataTransfer.files[0]; if(f) handleFile(f); });
+ 
+function handleFile(file) {
+  document.getElementById('fileName').textContent = '✓ ' + file.name;
+  zone.classList.add('has-file');
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result), { type:'array', cellDates:true });
+      // Try to find Details and Revenue sheets
+      const detSheet = wb.SheetNames.find(s => s.toLowerCase().includes('detail')) || wb.SheetNames[0];
+      const revSheet = wb.SheetNames.find(s => s.toLowerCase().includes('revenue')) || wb.SheetNames[1];
+      const detRows = XLSX.utils.sheet_to_json(wb.Sheets[detSheet], { header:1, defval:null });
+      const revRows = XLSX.utils.sheet_to_json(wb.Sheets[revSheet], { header:1, defval:null });
+      parseData(detRows, revRows, file.name);
+    } catch(err) {
+      alert('Could not read file. Please ensure it has DreamTravel_Details and DreamTravel_Revenue sheets.');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+ 
+function findHeaderRow(rows, keywords) {
+  for (let i = 0; i < Math.min(rows.length, 10); i++) {
+    if (rows[i] && rows[i].some(c => keywords.some(k => String(c||'').toLowerCase().includes(k)))) return i;
+  }
+  return 5;
+}
+ 
+function colIdx(headers, ...keywords) {
+  return headers.findIndex(h => keywords.every(k => String(h||'').toLowerCase().includes(k)));
+}
+ 
+function parseData(detRows, revRows, filename) {
+  // --- Details sheet ---
+  const dh = findHeaderRow(detRows, ['date','active base']);
+  const dHeaders = detRows[dh].map(c => String(c||'').trim().toLowerCase());
+  const dateI = colIdx(dHeaders,'date');
+  const airBaseI = colIdx(dHeaders,'airtime packs auto renewal');
+  const momoAutoI = colIdx(dHeaders,'momo packs auto renewal');
+  const momoNonI = colIdx(dHeaders,'momo packs non-auto renewal');
+  const dailyI = colIdx(dHeaders,'daily');
+  const actWapI = colIdx(dHeaders,'act @wap');
+  const actAppI = colIdx(dHeaders,'act @app');
+  const actCciI = colIdx(dHeaders,'act @cci');
+  const totalActI = colIdx(dHeaders,'total activation');
+  const totalChurnI = colIdx(dHeaders,'total churn');
+ 
+  // --- Revenue sheet (activation counts by pack type) ---
+  // Row 5 has headers - use position-based approach
+  const rh = findHeaderRow(revRows, ['airtime packs auto renewal']);
+  const rHeaders = revRows[rh].map(c => String(c||'').trim());
+ 
+  // Find activation count columns (around col 53-63 in our known file)
+  // Look for the "Activation Count" section header in row 3
+  let actSectionStart = -1;
+  if (revRows[3]) {
+    for (let i = 0; i < revRows[3].length; i++) {
+      if (String(revRows[3][i]||'').includes('Activation Count') && !String(revRows[3][i]||'').includes('Retry') && !String(revRows[3][i]||'').includes('Total')) {
+        actSectionStart = i; break;
+      }
+    }
+  }
+ 
+  const dayMap = {};
+ 
+  // Parse details rows
+  for (let i = dh+1; i < detRows.length; i++) {
+    const r = detRows[i]; if (!r || !r[dateI]) continue;
+    let d = r[dateI] instanceof Date ? r[dateI] : new Date(r[dateI]);
+    if (isNaN(d)) continue;
+    const key = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+    if (!dayMap[key]) dayMap[key] = {airBase:[], momoAuto:[], momoNon:[], daily:[], actWap:0, actApp:0, actCci:0, totalAct:0, churn:0, airAct:0, momoActTotal:0};
+    dayMap[key].airBase.push(n(r[airBaseI]));
+    dayMap[key].momoAuto.push(n(r[momoAutoI]));
+    dayMap[key].momoNon.push(n(r[momoNonI]));
+    dayMap[key].daily.push(n(r[dailyI]));
+    dayMap[key].actWap += n(r[actWapI]);
+    dayMap[key].actApp += n(r[actAppI]);
+    dayMap[key].actCci += n(r[actCciI]);
+    dayMap[key].totalAct += n(r[totalActI]);
+    dayMap[key].churn += n(r[totalChurnI]);
+  }
+ 
+  // Parse revenue rows for Airtime vs MoMo activation counts
+  if (actSectionStart >= 0) {
+    for (let i = rh+1; i < revRows.length; i++) {
+      const r = revRows[i]; if (!r || !r[0]) continue;
+      let d = r[0] instanceof Date ? r[0] : new Date(r[0]);
+      if (isNaN(d)) continue;
+      const key = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+      if (!dayMap[key]) continue;
+      // Airtime act cols: actSectionStart, actSectionStart+3,4,5,8 (based on known layout)
+      let airAct = 0, momoAct = 0;
+      for (let c = actSectionStart; c < Math.min(actSectionStart+15, r.length); c++) {
+        const hdr = rHeaders[c] || '';
+        const val = n(r[c]);
+        if (hdr.toLowerCase().includes('airtime')) airAct += val;
+        else if (hdr.toLowerCase().includes('momo') || hdr.toLowerCase().includes('mo mo')) momoAct += val;
+      }
+      dayMap[key].airAct += airAct;
+      dayMap[key].momoActTotal += momoAct;
+    }
+  }
+ 
+  allData = Object.entries(dayMap).sort((a,b) => a[0].localeCompare(b[0])).map(([k,v]) => ({
+    key: k,
+    label: fmtLabel(k),
+    airBase: avg(v.airBase),
+    momoAuto: avg(v.momoAuto),
+    momoNon: avg(v.momoNon),
+    daily: avg(v.daily),
+    actWap: v.actWap,
+    actApp: v.actApp,
+    actCci: v.actCci,
+    totalAct: v.totalAct,
+    churn: v.churn,
+    airAct: v.airAct || v.totalAct, // fallback to total if rev sheet parse fails
+    momoAct: v.momoActTotal
+  }));
+ 
+  document.getElementById('lastUpdated').textContent = '✓ Updated ' + new Date().toLocaleTimeString();
+  document.getElementById('lastUpdated').style.display = 'block';
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  applyFilter();
+}
+ 
+function applyFilter() {
+  const val = document.getElementById('rangeFilter').value;
+  const data = val === 'all' ? allData : allData.slice(-parseInt(val));
+  document.getElementById('rangeInfo').textContent = data[0]?.label + ' → ' + data[data.length-1]?.label + ' (' + data.length + ' months)';
+  renderDashboard(data);
+}
+ 
+function renderDashboard(data) {
+  const labels = data.map(d => d.label);
+  const airActArr = data.map(d => d.airAct);
+  const momoActArr = data.map(d => d.momoAct);
+  const totalActArr = data.map(d => d.totalAct);
+  const wapArr = data.map(d => d.actWap);
+  const appArr = data.map(d => d.actApp);
+  const cciArr = data.map(d => d.actCci);
+  const churnArr = data.map(d => d.churn);
+  const airBaseArr = data.map(d => d.airBase);
+  const momoAutoArr = data.map(d => d.momoAuto);
+  const momoNonArr = data.map(d => d.momoNon);
+  const dailyArr = data.map(d => d.daily);
+ 
+  const totalAir = sum(airActArr);
+  const totalMomo = sum(momoActArr);
+  const totalAct = sum(totalActArr);
+  const totalWap = sum(wapArr);
+  const totalApp = sum(appArr);
+  const totalCci = sum(cciArr);
+ 
+  // KPIs
+  set('kpiTotal', fmt(totalAct));
+  set('kpiTotalSub', 'Across ' + data.length + ' months');
+  set('kpiAirtime', fmt(totalAir));
+  set('kpiAirtimePct', pct(totalAir, totalAct) + '% of all activations ★');
+  set('kpiMomo', fmt(totalMomo));
+  set('kpiMomoPct', pct(totalMomo, totalAct) + '% of all activations');
+ 
+  const topCh = totalWap >= totalApp && totalWap >= totalCci ? 'WAP' : totalApp >= totalCci ? 'APP' : 'CCI';
+  const topChVal = Math.max(totalWap, totalApp, totalCci);
+  set('kpiChannel', topCh);
+  set('kpiChannelSub', fmt(topChVal) + ' total activations');
+ 
+  const avgAirBase = Math.round(avg(airBaseArr));
+  const avgMomoAuto = Math.round(avg(momoAutoArr));
+  const avgMomoNon = Math.round(avg(momoNonArr));
+  const avgDaily = Math.round(avg(dailyArr));
+  set('kpiAirtimeBase', fmt(avgAirBase));
+  set('kpiAirtimeBaseSub', 'Largest base ★');
+  set('kpiMomoBase', fmt(avgMomoAuto));
+  set('kpiMomoBaseSub', 'Auto-renewal');
+  set('kpiMomoNonBase', fmt(avgMomoNon));
+  set('kpiMomoNonBaseSub', 'Non-auto');
+  set('kpiDailyBase', fmt(avgDaily));
+  set('kpiDailyBaseSub', avgDaily > 0 ? 'Active' : 'Not active in period');
+ 
+  // Insights
+  const insights = [];
+  insights.push('<b>Airtime Pack</b> dominates activations — ' + pct(totalAir, totalAct) + '% of all activations come from Airtime packs');
+  insights.push('<b>MoMo Pack</b> is small — only ' + pct(totalMomo, totalAct) + '% of activations. Big opportunity to grow this segment');
+  insights.push('<b>WAP</b> is the dominant activation channel — ' + pct(totalWap, totalAct) + '% of activations happen via WAP');
+  if (totalApp === 0 && totalCci === 0) insights.push('APP and CCI channels show zero activations — worth investigating if these channels are active');
+  if (avgDaily > 0) insights.push('Daily Pack base is growing — currently at ' + fmt(avgDaily) + ' avg subscribers');
+  document.getElementById('insightList').innerHTML = insights.map(i => '<li>' + i + '</li>').join('');
+ 
+  // Charts
+  const grid = 'rgba(0,0,0,0.07)';
+  const tick = '#999';
+  const tip = { backgroundColor:'#fff', titleColor:'#333', bodyColor:'#555', borderColor:'#e0e0e0', borderWidth:0.5 };
+  const xAxis = { grid:{color:grid}, ticks:{color:tick, font:{size:10}, maxRotation:45} };
+  const yAxis = (fmt) => ({ grid:{color:grid}, ticks:{color:tick, font:{size:10}, callback:fmt}, border:{display:false} });
+ 
+  rc('packActChart','bar', labels, [
+    { label:'Airtime', data:airActArr, backgroundColor:'#FFCB00', borderRadius:3, borderSkipped:false, stack:'s' },
+    { label:'MoMo Auto', data:momoActArr, backgroundColor:'#378ADD', borderRadius:3, borderSkipped:false, stack:'s' },
+  ], { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:tip}, scales:{ x:{...xAxis,stacked:true}, y:{...yAxis(v=>v>=1000?(v/1000).toFixed(0)+'K':v),stacked:true} } });
+ 
+  // Pie/Doughnut
+  const pieLabels = ['Airtime', 'MoMo Auto', 'MoMo Non-Auto'];
+  const pieData = [totalAir, totalMomo, 0];
+  // fill in non-auto from totalAct if airtime was fallback
+  rc('packPieChart','doughnut', pieLabels, [
+    { data:[totalAir, totalMomo, Math.max(0, totalAct - totalAir - totalMomo)],
+      backgroundColor:['#FFCB00','#378ADD','#85B7EB'],
+      borderWidth:2, borderColor:'#fff' }
+  ], { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:true, position:'bottom', labels:{font:{size:11},color:'#666',boxWidth:12,padding:10} }, tooltip:tip } });
+ 
+  rc('baseChart','bar', labels, [
+    { label:'Airtime Base', data:airBaseArr, backgroundColor:'#FFCB00', borderRadius:3, borderSkipped:false, stack:'base' },
+    { label:'MoMo Auto', data:momoAutoArr, backgroundColor:'#378ADD', borderRadius:3, borderSkipped:false, stack:'base' },
+    { label:'MoMo Non-Auto', data:momoNonArr, backgroundColor:'#85B7EB', borderRadius:3, borderSkipped:false, stack:'base' },
+    { label:'Daily', data:dailyArr, backgroundColor:'#1D9E75', borderRadius:3, borderSkipped:false, stack:'base' },
+  ], { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:tip}, scales:{ x:{...xAxis,stacked:true}, y:{...yAxis(v=>v>=1000?(v/1000).toFixed(0)+'K':v),stacked:true} } });
+ 
+  rc('channelChart','bar', labels, [
+    { label:'WAP', data:wapArr, backgroundColor:'#1D9E75', borderRadius:3, borderSkipped:false },
+    { label:'APP', data:appArr, backgroundColor:'#FFCB00', borderRadius:3, borderSkipped:false },
+    { label:'CCI', data:cciArr, backgroundColor:'#378ADD', borderRadius:3, borderSkipped:false },
+  ], { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:tip}, scales:{ x:{...xAxis}, y:{...yAxis(v=>v>=1000?(v/1000).toFixed(0)+'K':v)} } });
+ 
+  rc('churnChart','line', labels, [
+    { data:churnArr, borderColor:'#D85A30', backgroundColor:'rgba(216,90,48,0.07)', fill:true, tension:0.4, pointRadius:3, pointBackgroundColor:'#D85A30', borderWidth:2 }
+  ], { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:tip}, scales:{ x:xAxis, y:yAxis(v=>v>=1000?(v/1000).toFixed(0)+'K':v) } });
+ 
+  rc('airtimeTrendChart','bar', labels, [
+    { data:airActArr, backgroundColor:airActArr.map(v=>v===Math.max(...airActArr)?'#F0A500':'#FFCB00'), borderRadius:4, borderSkipped:false }
+  ], { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:tip}, scales:{ x:xAxis, y:yAxis(v=>v>=1000?(v/1000).toFixed(0)+'K':v) } });
+}
+ 
+function rc(id, type, labels, datasets, options) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), { type, data:{labels,datasets}, options });
+}
+function n(v) { const x = parseFloat(v); return isNaN(x) ? 0 : x; }
+function avg(arr) { const a = arr.filter(x=>x>0); return a.length ? a.reduce((s,x)=>s+x,0)/a.length : 0; }
+function sum(arr) { return arr.reduce((s,x)=>s+(x||0),0); }
+function fmt(v) { if(v>=1e6) return (v/1e6).toFixed(1)+'M'; if(v>=1000) return Math.round(v/1000)+'K'; return Math.round(v).toLocaleString(); }
+function pct(a,b) { return b>0 ? (a/b*100).toFixed(1) : '0.0'; }
+function set(id,val) { const el=document.getElementById(id); if(el) el.innerHTML=val; }
+function fmtLabel(key) {
+  const [y,m] = key.split('-');
+  return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(m)-1]+' '+y.slice(2);
+}
+ 
+// Auto-load the pre-parsed data from the uploaded file
+window.addEventListener('DOMContentLoaded', () => {
+  // Pre-load with the data from the uploaded file
+  const preloaded = {
+    months: ['Jan 25','Feb 25','Mar 25','Apr 25','May 25','Jun 25','Jul 25','Aug 25','Sep 25','Oct 25','Nov 25','Dec 25','Jan 26','Feb 26','Mar 26*'],
+    airAct:  [1243,2885,5324,10876,8878,18212,22012,27996,20375,26615,10816,16900,24107,19554,10416],
+    momoAct: [230,437,1200,491,268,107,91,88,36,54,38,92,76,228,308],
+    totalAct:[5077,9584,24048,11964,9489,18334,22117,28095,20551,26839,11104,17770,25879,21863,11979],
+    actWap:  [5077,9584,24048,11964,9489,18334,22117,28095,20551,26839,11104,17770,25879,21863,11979],
+    actApp:  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    actCci:  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    churn:   [444,2643,7688,4681,28090,274754,52194,4846,12644,48824,197910,49483,24020,85027,12418],
+    airBase: [28510,48156,99373,180303,285202,100236,76500,53002,101953,158131,159851,98701,259380,233621,85078],
+    momoAuto:[89,109,126,146,121,39,22,24,9,2,5,9,10,9,7],
+    momoNon: [714,912,1423,1756,1348,250,17,15,16,27,59,122,226,153,66],
+    daily:   [0,0,0,0,0,0,0,0,0,0,77,133,133,133,133],
+  };
+ 
+  allData = preloaded.months.map((label, i) => ({
+    key: '2025-' + String(i+1).padStart(2,'0'),
+    label,
+    airAct: preloaded.airAct[i],
+    momoAct: preloaded.momoAct[i],
+    totalAct: preloaded.totalAct[i],
+    actWap: preloaded.actWap[i],
+    actApp: preloaded.actApp[i],
+    actCci: preloaded.actCci[i],
+    churn: preloaded.churn[i],
+    airBase: preloaded.airBase[i],
+    momoAuto: preloaded.momoAuto[i],
+    momoNon: preloaded.momoNon[i],
+    daily: preloaded.daily[i],
+  }));
+ 
+  // Fix keys for 2026
+  allData[12].key = '2026-01';
+  allData[13].key = '2026-02';
+  allData[14].key = '2026-03';
+ 
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  document.getElementById('lastUpdated').textContent = '✓ Loaded from MTN_Uganda_Proggie_packs.xls';
+  document.getElementById('lastUpdated').style.display = 'block';
+  applyFilter();
+});
+</script>
+</body>
+</html>
